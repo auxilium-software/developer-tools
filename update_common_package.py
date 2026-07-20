@@ -1,8 +1,22 @@
-
 import os
 import re
+import subprocess
 
 from dotenv import load_dotenv
+
+
+def run_command(repo_path: str, args: list[str]) -> None:
+    result = subprocess.run(
+        args,
+        cwd=repo_path,
+        capture_output=True,
+        text=True
+    )
+
+    if result.returncode != 0:
+        raise Exception(
+            f"Command failed: {' '.join(args)}\n{result.stderr}"
+        )
 
 
 def get_project_file(env_key: str, project_key: str) -> str:
@@ -14,7 +28,12 @@ def get_project_file(env_key: str, project_key: str) -> str:
 
 
 def update_version(env_key: str, project_key: str, new_version: str) -> None:
-    file_path = get_project_file(env_key, project_key)
+    base_dir = os.getenv(env_key)
+    if base_dir is None:
+        raise Exception(f"\"{env_key}\" is not set in .env")
+
+    project_dir = os.path.join(base_dir, project_key)
+    file_path = os.path.join(project_dir, f"{project_key}.csproj")
 
     with open(file_path, "r", encoding="utf-8") as f:
         content = f.read()
@@ -42,6 +61,14 @@ def update_version(env_key: str, project_key: str, new_version: str) -> None:
     with open(file_path, "w", encoding="utf-8") as f:
         f.write(updated_content)
 
+    commit_message = f"automated: update AuxiliumServices.Common to {new_version}"
+
+    run_command(project_dir, ["dotnet", "build"])
+
+    run_command(project_dir, ["git", "add", file_path])
+    run_command(project_dir, ["git", "commit", "-m", commit_message])
+    # run_git_command(project_dir, ["push"])
+
 
 def update_files() -> None:
     common_file_path = get_project_file('DIR_C', "AuxiliumSoftware.AuxiliumServices.Common")
@@ -66,8 +93,6 @@ def update_files() -> None:
 def main() -> None:
     load_dotenv()
     update_files()
-
-
 
 
 if __name__ == "__main__":
